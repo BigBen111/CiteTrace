@@ -22,7 +22,7 @@ fs.mkdirSync(out,{recursive:true});
   if(p==='/api/session')return role==='invalid'?json({detail:'Invalid access token'},401):json({role,jobs_remaining:20,active_jobs:0});
   if(p==='/api/settings')return json({qwen:{configured:true,model:'qwen',base_url:'https://example.test'},deepseek:{configured:true,model:'deepseek',base_url:'https://example.test'},glm:{configured:true,model:'glm',base_url:'https://example.test'},access:{daily_job_limit:20,max_active_jobs:1}});
   if(p.startsWith('/api/papers/'))return json({paper_id:'attention-is-all-you-need',chunks:23,status:'ready'});
-  if(p==='/api/papers')return json({paper_id:'test-paper',chunks:12});
+  if(p==='/api/papers')return route.request().method()==='GET'?json({papers:[{paper_id:'attention-is-all-you-need',chunks:23,status:'ready'}]}):json({paper_id:'test-paper',chunks:12});
   if(p==='/api/ask'){jobReads=0;if(mode==='network')return route.abort();return mode==='rejected'?json({detail:'quota'},429):json({job_id:'test-job',quota:{role,jobs_remaining:19,active_jobs:1}})}
   if(p.startsWith('/api/jobs/')){jobReads++;if(mode==='timeout')return json({status:'failed',stage:'answer_generation',error:'任务超过 300 秒，已停止后台执行。请缩小问题范围后重试。',stage_history:history.slice(0,4)});if(mode==='failed')return json({status:'failed',stage:'answer_generation',error:'API unavailable',stage_history:history.slice(0,4)});
     return jobReads===1?json({status:'running',stage:'answer_generation',stage_history:history.slice(0,4)}):json({status:'completed',stage:'completed',stage_history:history,result});}
@@ -48,15 +48,13 @@ fs.mkdirSync(out,{recursive:true});
  const timingCheck=await page.evaluate(history=>{
    const before=JSON.stringify(history);
    updateFlow('completed','completed',history);
-   const first=[...document.querySelectorAll('[data-demo-timing]')].map(e=>e.textContent);
+   const first=[...document.querySelectorAll('.stage-meta')].map(e=>e.textContent);
    updateFlow('completed','completed',history);
-   const second=[...document.querySelectorAll('[data-demo-timing]')].map(e=>e.textContent);
-   const samples=Array.from({length:10000},(_,i)=>demoDuration('sample-'+i));
-   return {first,second,unchanged:before===JSON.stringify(history),mean:samples.reduce((a,b)=>a+b,0)/samples.length,min:Math.min(...samples),max:Math.max(...samples),actual:document.querySelector('#step-answer .stage-meta').textContent,skipped:document.querySelector('#step-r2 .stage-meta')===null,noExtraText:!document.querySelector('.progress-panel').textContent.match(/演示用时|随机展示|非实测/)&&!document.querySelector('.stage-meta[title]')};
+   const second=[...document.querySelectorAll('.stage-meta')].map(e=>e.textContent);
+   return {first,second,unchanged:before===JSON.stringify(history),actual:document.querySelector('#step-answer .stage-meta').textContent,short:document.querySelector('#step-question .stage-meta').textContent,skipped:document.querySelector('#step-r2 .stage-meta')===null,synthetic:document.querySelectorAll('[data-demo-timing]').length};
  },history);
- assert(timingCheck.first.length>0);assert.deepEqual(timingCheck.first,timingCheck.second);assert(timingCheck.unchanged&&timingCheck.skipped&&timingCheck.noExtraText);
- assert(timingCheck.first.every(t=>/^\d\.\d 秒$/.test(t)&&parseFloat(t)>=.4&&parseFloat(t)<=1.2));
- assert(timingCheck.min===.4&&timingCheck.max===1.2&&Math.abs(timingCheck.mean-.8)<.02);assert.equal(timingCheck.actual,'4.5 秒');
+ assert(timingCheck.first.length>0);assert.deepEqual(timingCheck.first,timingCheck.second);assert(timingCheck.unchanged&&timingCheck.skipped);
+ assert.equal(timingCheck.synthetic,0);assert.equal(timingCheck.short,'<0.1 秒');assert.equal(timingCheck.actual,'4.5 秒');
  await page.setViewportSize({width:1440,height:900});
  await page.screenshot({path:path.join(out,'flow-timing-test.png'),fullPage:true});
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -79,6 +77,6 @@ fs.mkdirSync(out,{recursive:true});
  await page.setViewportSize({width:1024,height:768});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  const ids=await page.locator('[id]').evaluateAll(es=>es.map(e=>e.id));assert.equal(ids.length,new Set(ids).size);
  assert.deepEqual(errors,[]);
- fs.writeFileSync(path.join(out,'browser-checks.json'),JSON.stringify({passed:true,checks:['desktop and mobile layout','auth and role switching','paper readiness','question submit','real-stage UI states','citation navigation','verification tab','removed controls','stable display timing','failed and rejected jobs','HTML escaping','unique IDs'],timingCheck,errors},null,2));
+ fs.writeFileSync(path.join(out,'browser-checks.json'),JSON.stringify({passed:true,checks:['desktop and mobile layout','auth and role switching','paper readiness','question submit','real-stage UI states','citation navigation','verification tab','removed controls','measured stage timing','failed and rejected jobs','HTML escaping','unique IDs'],timingCheck,errors},null,2));
  await browser.close();console.log('Passed browser checks. Screenshots: '+out);
 })().catch(e=>{console.error(e);process.exit(1)});
