@@ -46,14 +46,14 @@ dialog{border:1px solid var(--line);border-radius:18px;padding:0;width:min(500px
 <section class="panel"><div class="panel-head"><h2><span class="section-number">01</span>阅读材料</h2><span class="mini-label">PAPER</span></div>
 <div class="panel-body">
 <div class="paper-card"><div class="paper-top"><span class="paper-icon">PDF</span><span id="paperBadge" class="paper-badge">示例论文</span></div><h3 id="paperTitle">Attention Is All<br>You Need</h3><p id="paperByline" class="paper-byline">Vaswani et al. · NeurIPS 2017</p><div id="paperReady" class="paper-ready">登录后，即可使用这篇论文</div></div>
-<button class="upload-trigger" onclick="toggleUpload()" aria-expanded="false" id="uploadToggle"><span aria-hidden="true">＋</span> 上传自己的论文</button>
+<label for="librarySelect">已导入论文</label><select id="librarySelect" style="width:100%;padding:8px" aria-label="已导入论文"></select><div class="buttons"><button class="secondary" onclick="refreshLibrary()">刷新论文库</button><button class="secondary" onclick="chooseLibrary()">打开</button><button class="secondary" onclick="removeLibrary()">移除索引</button></div><button class="upload-trigger" onclick="toggleUpload()" aria-expanded="false" id="uploadToggle"><span aria-hidden="true">＋</span> 上传自己的论文</button>
 <div class="upload-options hidden" id="uploadOptions"><label for="pdf">选择 PDF 文件（最大 50 MB）</label><input id="pdf" type="file" accept=".pdf,application/pdf"><details><summary>论文编号与已有材料</summary><label for="paperId">论文编号</label><input id="paperId" value="attention-is-all-you-need" placeholder="为论文设置一个唯一编号"><div class="buttons"><button class="secondary" onclick="selectExistingPaper()">使用此论文</button><button class="secondary" onclick="useExample()">回到示例论文</button></div></details><div class="buttons"><button id="uploadButton" class="primary" onclick="uploadPaper()">导入论文</button></div></div>
 </div></section>
 <section class="panel"><div class="panel-head"><h2><span class="section-number">02</span>向论文提问</h2><span class="mini-label">QUESTION</span></div><div class="panel-body">
 <p class="question-caption" id="questionCaption">试着问一个具体问题，答案将附上原文依据。</p>
 <label for="question" class="hidden">你的问题</label><textarea id="question" aria-label="你的问题" placeholder="例如：论文训练模型时使用了什么硬件？"></textarea>
 <div class="examples"><button class="sample" onclick="sample('论文提出了什么核心架构？')">核心方法</button><button class="sample" onclick="sample('论文训练 Transformer 时使用了多少张 NVIDIA H100 GPU？')">核对训练硬件</button><button class="sample" onclick="sample('BLEU 分数提高，是否足以证明性能提升完全由自注意力机制单独造成？')">检查结论边界</button></div>
-<button id="askButton" class="primary" onclick="ask()">开始核查 <span aria-hidden="true">↗</span></button>
+<label for="workflowMode">运行模式</label><select id="workflowMode" style="width:100%;padding:9px;margin-bottom:12px"><option value="efficient">高效单验证（含回退）</option><option value="rag">普通 RAG（未经核查）</option><option value="homogeneous">同构 Multi-Agent</option><option value="cross">异构 Multi-Agent</option></select><button id="askButton" class="primary" onclick="ask()">开始核查 <span aria-hidden="true">↗</span></button>
 <div class="question-footer"><span>⌘ / Ctrl + Enter 提交</span></div>
 </div></section>
 <div id="status" class="status" role="status" aria-live="polite">准备就绪。登录，开始阅读。</div>
@@ -79,7 +79,7 @@ dialog{border:1px solid var(--line);border-radius:18px;padding:0;width:min(500px
 <div id="pane-evidence" role="tabpanel" aria-labelledby="tab-evidence" class="result-pane"><div id="evidenceList" class="note result-scroll">完成提问后，这里会展示原文摘录及所在页码。</div></div>
 <div id="pane-verify" role="tabpanel" aria-labelledby="tab-verify" class="result-pane"><div id="verifyList" class="note result-scroll">每条结论是否有原文支持，会在这里逐一列出。</div></div>
 <div id="pane-trace" role="tabpanel" aria-labelledby="tab-trace" class="result-pane"><div id="traceList" class="note result-scroll">使用管理员口令登录后，可查看本次运行的详细记录。</div></div>
-<div class="result-foot"><span>仅依据当前论文核查</span><span>证据不足时，保留判断</span></div>
+<div style="padding:12px 20px"><button class="secondary" onclick="refreshHistory()">实验历史（管理员）</button> <button class="secondary" onclick="exportRun()">导出当前结果</button><div id="historyList" style="margin-top:10px"></div><div id="comparisonList" style="margin-top:10px"></div></div><div class="result-foot"><span>仅依据当前论文核查</span><span>证据不足时，保留判断</span></div>
 </section>
 <section class="panel progress-panel" aria-label="实时核查进度"><div class="progress-head"><h2>从问题到证据</h2><span id="progressLabel" class="progress-label" role="status">等待提问</span></div>
 <div class="flow-grid">
@@ -168,7 +168,7 @@ async function loadSession(){
  sessionRole=d.role;showQuota(d);$("sessionButton").textContent="工作台设置";
  $("tab-trace").classList.toggle("hidden",d.role!=="admin");$("adminSettings").classList.toggle("hidden",d.role!=="admin");
  if(d.role==="admin")await loadSettings();else {$("settingsState").textContent="已登录";$("adminSettings").open=false}
- closeSettings();status("登录成功，正在检查阅读材料。");await checkPaper();
+ closeSettings();status("登录成功，正在检查阅读材料。");await checkPaper();await refreshLibrary();
  }catch(e){status("暂时无法连接，请检查网络后重试。",true);$("quotaState").textContent="连接失败，请重试。"}
  finally{$("connectButton").disabled=false}
 }
@@ -205,7 +205,7 @@ async function checkPaper(){
 function clearForPaper(){resetFlow();$("progressLabel").textContent="等待提问";$("resultQuestion").classList.add("hidden");$("emptyState").classList.remove("hidden");$("answerText").textContent="";$("tags").innerHTML="";$("answerNote").textContent="";$("coverageInfo").textContent="";$("copyButton").classList.add("hidden");$("resultSummary").textContent="每条结论，都值得被核实。";$("evidenceList").textContent="完成提问后，这里会展示原文摘录及所在页码。";$("verifyList").textContent="每条结论是否有原文支持，会在这里逐一列出。";$("traceList").textContent="等待本次运行完成。";["evidenceCount","verifyCount","traceCount"].forEach(id=>$(id).textContent="0");showResultTab("answer")}
 async function selectExistingPaper(){if(busy||uploading)return;if(!adminHeaders())return;const id=$("paperId").value.trim();if(!/^[A-Za-z0-9_.-]{1,80}$/.test(id))return status("论文编号仅支持字母、数字、点、下划线和短横线。",true);clearForPaper();$("paperTitle").textContent=id;$("paperByline").textContent="已保存的阅读材料";$("paperBadge").textContent="已有论文";await checkPaper()}
 async function useExample(){if(busy||uploading)return;clearForPaper();$("paperId").value="attention-is-all-you-need";$("paperTitle").innerHTML="Attention Is All<br>You Need";$("paperByline").textContent="Vaswani et al. · NeurIPS 2017";$("paperBadge").textContent="示例论文";$("pdf").value="";await checkPaper()}
-function setAskBusy(on){busy=on;$("resultPanel").setAttribute("aria-busy",String(on));$("askButton").disabled=on||uploading;$("askButton").textContent=on?"正在核查…":"开始核查 ↗";$("uploadButton").disabled=on||uploading;["paperId","pdf","question","uploadToggle"].forEach(id=>$(id).disabled=on||uploading);document.querySelectorAll(".sample").forEach(e=>e.disabled=on||uploading)}
+function setAskBusy(on){busy=on;$("resultPanel").setAttribute("aria-busy",String(on));$("askButton").disabled=on||uploading;$("askButton").textContent=on?"正在核查…":"开始核查 ↗";$("uploadButton").disabled=on||uploading;["paperId","pdf","question","uploadToggle","workflowMode","librarySelect"].forEach(id=>$(id).disabled=on||uploading);document.querySelectorAll(".sample").forEach(e=>e.disabled=on||uploading)}
 function setUploadBusy(on){uploading=on;$("uploadButton").textContent=on?"正在导入…":"导入论文";setAskBusy(busy)}
 async function uploadPaper(){
  if(busy||uploading)return;
@@ -248,13 +248,15 @@ function noteText(note){
  return /[\u4e00-\u9fff]/.test(note)?note:"本次判断存在不确定性，请结合原文复核。";
 }
 function render(d){
+ currentResult=d;
+ if(d.mode)$("workflowMode").value=d.mode;
  const vs=Array.isArray(d.verifications)?d.verifications:[],es=Array.isArray(d.evidences)?d.evidences:[];
  let answer=d.answer||"尚无可展示的回答。";
  if(/^Unable to provide a fully supported|^Unable to confirm|^Unable to produce a structured/.test(answer))answer="当前原文证据不足以形成完整、可核实的回答。请查看已找到的证据，或尝试提出更具体的问题。";
  lastAnswer=answer;$("emptyState").classList.add("hidden");$("answerText").innerHTML=answerMarkup(answer);$("answerText").classList.add("result-scroll");$("copyButton").classList.remove("hidden");
  $("evidenceCount").textContent=es.length;$("verifyCount").textContent=vs.length;
  $("resultSummary").textContent=(d.abstained?"当前信息不足，保留判断":"核查完成")+" · "+es.length+" 条原文证据 · "+vs.length+" 条核实记录";showResultTab("answer");
- let tags=d.abstained?'<span class="tag warn">证据不足 · 保留判断</span>':'<span class="tag ok">已形成回答</span>';
+ let tags=d.workflow==="rag_baseline"?'<span class="tag warn">未经语义核查的基线</span>':d.abstained?'<span class="tag warn">证据不足 · 保留判断</span>':'<span class="tag ok">已形成回答</span>';
  if(vs.some(x=>x.verdict==="unsupported"))tags+='<span class="tag bad">部分结论未获支持</span>';
  else if(vs.some(x=>x.verdict==="unknown"))tags+='<span class="tag info">存在待确认内容</span>';
  else if(vs.some(x=>x.verdict==="partially_supported"))tags+='<span class="tag warn">部分证据支持</span>';
@@ -262,7 +264,7 @@ function render(d){
  $("tags").innerHTML=tags;$("answerNote").textContent=noteText(d.note);
  const c=d.coverage;$("coverageInfo").textContent=c?"本次扫描覆盖 "+(c.pages_with_text??0)+"/"+(c.total_pages??0)+" 页；匹配结果可在原文证据中查看。":"";
  $("evidenceList").innerHTML=es.length?es.map((e,i)=>'<article class="evidence-item" id="evidence-'+i+'" data-evidence-id="'+esc(e.evidence_id||"E"+(i+1))+'"><div class="meta"><b>'+esc(e.evidence_id||"E"+(i+1))+' · '+(e.page!=null?"第 "+esc(e.page)+" 页":"页码未标注")+'</b><span>'+(e.validated===true?"摘录已回查":e.validated===false?"出处待复核":"原文摘录")+'</span></div><blockquote class="quote" style="margin:0">'+esc(e.text)+'</blockquote><details><summary>查看出处详情</summary><p class="note">原文位置：'+esc(e.source||"未标注")+'<br>章节：'+esc(e.section||"未标注")+'</p></details></article>').join(""):'<p class="note">没有找到足够相关的原文。可尝试更具体的问题或检查 PDF 是否包含可提取文字。</p>';
- $("verifyList").innerHTML=vs.length?vs.map((v,i)=>'<article class="item"><div class="meta"><b>结论 '+(i+1)+'</b>'+verdict(v.verdict)+'</div><p class="txt">'+esc(v.claim)+'</p><details style="margin-top:12px"><summary>查看核实说明</summary><p class="txt" style="margin-top:8px">'+esc(v.reason)+'</p><p class="note">关联证据：'+esc((v.evidence_ids||[]).join("、")||"未绑定")+'</p></details></article>').join(""):'<p class="note">'+(d.workflow==="citation_rule"?"本次通过原文引用扫描完成，无需额外语义核实。":"本次没有形成可逐条核实的结论，请先查看答案及原文证据。")+'</p>';
+ $("verifyList").innerHTML=vs.length?vs.map((v,i)=>'<article class="item"><div class="meta"><b>'+esc(v.verifier||"Verifier")+' · 结论 '+(i+1)+'</b>'+verdict(v.verdict)+'</div><p class="txt">'+esc(v.claim)+'</p><details style="margin-top:12px"><summary>查看核实说明</summary><p class="txt" style="margin-top:8px">'+esc(v.reason)+'</p><p class="note">关联证据：'+esc((v.evidence_ids||[]).join("、")||"未绑定")+'</p></details></article>').join(""):'<p class="note">'+(d.workflow==="citation_rule"?"本次通过原文引用扫描完成，无需额外语义核实。":"本次没有形成可逐条核实的结论，请先查看答案及原文证据。")+'</p>';
 }
 async function loadRunTrace(runId,headers,generation){
  if(sessionRole!=="admin")return;
@@ -277,7 +279,7 @@ function failQuestion(message){setAskBusy(false);updateFlow("question_routing","
 async function ask(){
  if(busy||uploading)return;const paperId=$("paperId").value.trim(),q=$("question").value.trim();if(!paperId)return status("请先选择阅读材料。",true);if(!q){$("question").focus();return status("请写下一个问题，或选择问题示例。",true)}const headers=adminHeaders();if(!headers)return;
  const generation=++pollGeneration;resetFlow();setAskBusy(true);clearForQuestion(q);updateFlow("question_routing","queued");status("正在提交问题…");
- const fd=new FormData();fd.append("paper_id",paperId);fd.append("question",q);
+ const fd=new FormData();fd.append("paper_id",paperId);fd.append("question",q);fd.append("mode",$("workflowMode").value);
  try{const r=await fetch("/api/ask",{method:"POST",headers,body:fd,signal:AbortSignal.timeout(20000)}),d=await r.json();if(!r.ok)return failQuestion(humanError(d.detail,r.status));
  showQuota(d.quota);localStorage.setItem("citetraceJobId",d.job_id);status("问题已提交，核查进度将实时更新。");await pollJob(d.job_id,headers,generation);
  }catch(e){failQuestion("暂时无法确认提交结果。可重新提交同一问题；若任务仍在运行，将继续显示原任务，不会重复启动。")}
@@ -307,6 +309,42 @@ $("pdf").addEventListener("change",()=>{if($("pdf").files.length)$("paperId").va
 $("question").addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();ask()}});
 $("adminToken").addEventListener("keydown",e=>{if(e.key==="Enter")loadSession()});
 document.querySelector(".result-tabs").addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;const tabs=[...document.querySelectorAll(".result-tab:not(.hidden)")],i=tabs.indexOf(document.activeElement);if(i<0)return;e.preventDefault();const next=e.key==="Home"?0:e.key==="End"?tabs.length-1:(i+(e.key==="ArrowRight"?1:-1)+tabs.length)%tabs.length;tabs[next].click();tabs[next].focus()});
+
+let currentResult=null;
+async function courseRequest(path,options={}){
+ const headers=adminHeaders();if(!headers)throw Error("请先登录");
+ const r=await fetch(path,{...options,headers});const d=await r.json();
+ if(!r.ok)throw Error(typeof d.detail==="string"?d.detail:"请求失败");
+ return d;
+}
+async function refreshLibrary(){
+ try{const d=await courseRequest("/api/papers");const select=$("librarySelect");select.replaceChildren();
+ for(const p of d.papers){const option=document.createElement("option");option.value=p.paper_id;option.textContent=p.paper_id+" · "+p.chunks+" 段 · "+p.status;select.append(option)}
+ }catch(e){status(e.message,true)}
+}
+async function chooseLibrary(){if(busy||uploading)return;const id=$("librarySelect").value;if(!id)return;$("paperId").value=id;await selectExistingPaper()}
+async function removeLibrary(){
+ if(busy||uploading)return;const id=$("librarySelect").value;if(!id||!confirm("移除论文索引？原始 PDF 和历史审计记录将保留。"))return;
+ try{await courseRequest("/api/papers/"+encodeURIComponent(id),{method:"DELETE"});await refreshLibrary();await checkPaper()}catch(e){status(e.message,true)}
+}
+async function refreshHistory(){
+ try{const d=await courseRequest("/api/runs");const list=$("historyList");list.replaceChildren();
+ for(const row of d.runs){const button=document.createElement("button");button.className="secondary";button.style.display="block";button.style.marginBottom="5px";button.textContent=row.mode+" · "+row.paper_id+" · "+row.question;button.onclick=()=>openHistory(row.run_id);list.append(button)}
+ const q=$("question").value.trim().replace(/\s+/g," "),paper=$("paperId").value;
+ const matching=d.runs.filter(x=>x.paper_id===paper&&x.question===q);
+ const compare=$("comparisonList");compare.replaceChildren();const title=document.createElement("h3");title.textContent="同论文 / 同问题对照";compare.append(title);
+ const latest={};for(const row of matching)if(!latest[row.mode])latest[row.mode]=row;
+ for(const row of Object.values(latest)){const data=await courseRequest("/api/runs/"+encodeURIComponent(row.run_id));const result=data.result||{};const card=document.createElement("details");const label=document.createElement("summary");label.textContent=row.mode+" · "+(result.abstained?"拒答":"已输出")+" · "+(result.verifications||[]).length+" 条核查";card.append(label);const text=document.createElement("p");text.textContent=result.answer||"";card.append(text);compare.append(card)}
+ }catch(e){status(e.message,true)}
+}
+async function openHistory(id){
+ if(busy||uploading)return;
+ try{const d=await courseRequest("/api/runs/"+encodeURIComponent(id));$("paperId").value=d.paper_id;$("question").value=d.question;clearForQuestion(d.question);render(d.result);updateFlow("completed","completed",d.result.stage_history||[]);await loadRunTrace(id,adminHeaders(),pollGeneration)}catch(e){status(e.message,true)}
+}
+function exportRun(){
+ if(!currentResult)return status("请先运行或打开历史结果。",true);
+ const url=URL.createObjectURL(new Blob([JSON.stringify(currentResult,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="citetrace-result.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
 checkHealth();
 </script>
 </body>
