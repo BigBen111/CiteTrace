@@ -29,6 +29,7 @@ dialog{border:1px solid var(--line);border-radius:18px;padding:0;width:min(500px
 @media(max-width:760px){.topbar{height:65px;padding:0 18px}.page{padding:22px 16px}.workspace{grid-template-columns:1fr}.hero h1{font-size:27px}.hero p{font-size:12px}.hero{margin-bottom:22px}.health{display:none}.nav-actions{gap:13px}.brand{font-size:21px}.sidebar{gap:12px}.result-card{min-height:450px}.empty-state{min-height:270px}.result-tabs{gap:18px;padding:0 18px;overflow-x:auto}.result-head{padding:20px 18px 14px}.result-pane{padding:20px 18px}.result-scroll{max-height:65vh}.flow-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.footer{flex-direction:column;gap:5px}.hero br{display:none}.progress-panel{padding:17px}.result-head .quiet{white-space:nowrap}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;scroll-behavior:auto!important;transition:none!important}}
 .result-card{min-height:480px}.empty-state{min-height:250px}.result-scroll{max-height:380px}.quote{max-height:180px;overflow:auto;scrollbar-width:thin;scrollbar-color:#cfdbd0 transparent}
+select{font:inherit;color:var(--text);background:#f8faf8;border:1px solid #d8e2dc;border-radius:8px;max-width:100%}#historyList{max-height:260px;overflow:auto}#comparisonList details{padding:12px;border:1px solid #e0e8e2;border-radius:8px;margin-top:8px}#agentSummary{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -46,7 +47,7 @@ dialog{border:1px solid var(--line);border-radius:18px;padding:0;width:min(500px
 <section class="panel"><div class="panel-head"><h2><span class="section-number">01</span>阅读材料</h2><span class="mini-label">PAPER</span></div>
 <div class="panel-body">
 <div class="paper-card"><div class="paper-top"><span class="paper-icon">PDF</span><span id="paperBadge" class="paper-badge">示例论文</span></div><h3 id="paperTitle">Attention Is All<br>You Need</h3><p id="paperByline" class="paper-byline">Vaswani et al. · NeurIPS 2017</p><div id="paperReady" class="paper-ready">登录后，即可使用这篇论文</div></div>
-<label for="librarySelect">已导入论文</label><select id="librarySelect" style="width:100%;padding:8px" aria-label="已导入论文"></select><div class="buttons"><button class="secondary" onclick="refreshLibrary()">刷新论文库</button><button class="secondary" onclick="chooseLibrary()">打开</button><button class="secondary" onclick="removeLibrary()">移除索引</button></div><button class="upload-trigger" onclick="toggleUpload()" aria-expanded="false" id="uploadToggle"><span aria-hidden="true">＋</span> 上传自己的论文</button>
+<label for="librarySelect">已导入论文</label><select id="librarySelect" style="width:100%;padding:8px" aria-label="已导入论文"></select><div class="buttons"><button class="secondary" onclick="refreshLibrary()">刷新论文库</button><button class="secondary" onclick="chooseLibrary()">打开</button><button id="removePaperButton" class="secondary hidden" onclick="removeLibrary()">移除索引</button></div><button class="upload-trigger" onclick="toggleUpload()" aria-expanded="false" id="uploadToggle"><span aria-hidden="true">＋</span> 上传自己的论文</button>
 <div class="upload-options hidden" id="uploadOptions"><label for="pdf">选择 PDF 文件（最大 50 MB）</label><input id="pdf" type="file" accept=".pdf,application/pdf"><details><summary>论文编号与已有材料</summary><label for="paperId">论文编号</label><input id="paperId" value="attention-is-all-you-need" placeholder="为论文设置一个唯一编号"><div class="buttons"><button class="secondary" onclick="selectExistingPaper()">使用此论文</button><button class="secondary" onclick="useExample()">回到示例论文</button></div></details><div class="buttons"><button id="uploadButton" class="primary" onclick="uploadPaper()">导入论文</button></div></div>
 </div></section>
 <section class="panel"><div class="panel-head"><h2><span class="section-number">02</span>向论文提问</h2><span class="mini-label">QUESTION</span></div><div class="panel-body">
@@ -79,10 +80,10 @@ dialog{border:1px solid var(--line);border-radius:18px;padding:0;width:min(500px
 <div id="pane-evidence" role="tabpanel" aria-labelledby="tab-evidence" class="result-pane"><div id="evidenceList" class="note result-scroll">完成提问后，这里会展示原文摘录及所在页码。</div></div>
 <div id="pane-verify" role="tabpanel" aria-labelledby="tab-verify" class="result-pane"><div id="verifyList" class="note result-scroll">每条结论是否有原文支持，会在这里逐一列出。</div></div>
 <div id="pane-trace" role="tabpanel" aria-labelledby="tab-trace" class="result-pane"><div id="traceList" class="note result-scroll">使用管理员口令登录后，可查看本次运行的详细记录。</div></div>
-<div style="padding:12px 20px"><button class="secondary" onclick="refreshHistory()">实验历史（管理员）</button> <button class="secondary" onclick="exportRun()">导出当前结果</button><div id="historyList" style="margin-top:10px"></div><div id="comparisonList" style="margin-top:10px"></div></div><div class="result-foot"><span>仅依据当前论文核查</span><span>证据不足时，保留判断</span></div>
+<div style="padding:12px 20px"><button id="historyButton" class="secondary hidden" onclick="refreshHistory()">实验历史（管理员）</button> <button class="secondary" onclick="exportRun()">导出当前结果</button><button class="secondary" onclick="exportComparison()">导出对照 CSV</button><div id="historyList" style="margin-top:10px"></div><div id="comparisonList" style="margin-top:10px"></div></div><div class="result-foot"><span>仅依据当前论文核查</span><span>证据不足时，保留判断</span></div>
 </section>
 <section class="panel progress-panel" aria-label="实时核查进度"><div class="progress-head"><h2>从问题到证据</h2><span id="progressLabel" class="progress-label" role="status">等待提问</span></div>
-<div class="flow-grid">
+<div id="agentSummary" class="note" style="padding:0 20px 14px"></div><div class="flow-grid">
 <div id="step-question" class="node"><h3>01 理解问题</h3><p class="stage-desc">识别核查目标</p></div>
 <div id="step-r1" class="node"><h3>02 查找原文</h3><p class="stage-desc">定位相关段落</p></div>
 <div id="step-r2" class="node"><h3>03 补充检索</h3><p class="stage-desc">按需扩展查询</p></div>
@@ -135,8 +136,7 @@ const stageSteps={question_routing:"step-question",citation_scan:"step-r1",direc
 const stageLabels={queued:"正在等待处理",question_routing:"正在理解问题",citation_scan:"正在查找引用",direct_retrieval:"正在查找原文",query_planner:"正在补充检索",retrieval_fallback:"正在切换检索服务",evidence_validation:"正在整理原文证据",answer_generation:"正在根据证据作答",answer_fallback:"正在切换回答服务",claim_binding:"正在关联结论与证据",source_validation:"正在检查证据出处",semantic_verification:"正在逐条核实含义",verification_fallback:"正在切换核实服务",aggregation:"正在汇总判断",completed:"核查已完成"};
 const fallbackStages=new Set(["retrieval_fallback","answer_fallback","verification_fallback"]);
 let pollGeneration=0,sessionRole=null,observedStageCount=0,busy=false,uploading=false,lastAnswer="",activeQuestion="";
-const demoDurations=new Map();
-function demoDuration(id){if(!demoDurations.has(id))demoDurations.set(id,(4+Math.floor(Math.random()*9))/10);return demoDurations.get(id)}
+
 function status(t,error=false){$("status").textContent=t;$("status").classList.toggle("error",error)}
 function esc(s){return String(s??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")}
 function humanError(detail,code){
@@ -159,14 +159,14 @@ function toggleUpload(){if(busy||uploading)return;const hidden=$("uploadOptions"
 function adminHeaders(){const token=$("adminToken").value.trim();if(!token){status("请先登录。");openSettings();return null}return {"X-Admin-Token":token}}
 function settingsHeaders(){const h=adminHeaders();return h?{...h,"Content-Type":"application/json"}:null}
 function showQuota(q){if(!q)return;$("quotaState").textContent=q.role==="admin"?"管理员已登录":("今日还可提问 "+q.jobs_remaining+" 次 · 正在处理 "+q.active_jobs+" 项")}
-function resetAuth(){sessionRole=null;$("adminSettings").classList.add("hidden");$("tab-trace").classList.add("hidden");$("sessionButton").textContent="登录";$("settingsState").textContent="";$("traceList").textContent="使用管理员口令登录后，可查看运行记录。";$("traceCount").textContent="0";if($("pane-trace").classList.contains("active"))showResultTab("answer")}
+function resetAuth(){sessionRole=null;currentResult=null;["historyButton","removePaperButton"].forEach(id=>$(id).classList.add("hidden"));$("historyList").replaceChildren();$("comparisonList").replaceChildren();$("adminSettings").classList.add("hidden");$("tab-trace").classList.add("hidden");$("sessionButton").textContent="登录";$("settingsState").textContent="";$("traceList").textContent="使用管理员口令登录后，可查看运行记录。";$("traceCount").textContent="0";if($("pane-trace").classList.contains("active"))showResultTab("answer")}
 async function loadSession(){
  const headers=adminHeaders();if(!headers)return;
  $("connectButton").disabled=true;
  try{const r=await fetch("/api/session",{headers}),d=await r.json();
  if(!r.ok){resetAuth();$("quotaState").textContent=humanError(d.detail,r.status);return status(humanError(d.detail,r.status),true)}
  sessionRole=d.role;showQuota(d);$("sessionButton").textContent="工作台设置";
- $("tab-trace").classList.toggle("hidden",d.role!=="admin");$("adminSettings").classList.toggle("hidden",d.role!=="admin");
+ $("tab-trace").classList.toggle("hidden",d.role!=="admin");$("adminSettings").classList.toggle("hidden",d.role!=="admin");["historyButton","removePaperButton"].forEach(id=>$(id).classList.toggle("hidden",d.role!=="admin"));
  if(d.role==="admin")await loadSettings();else {$("settingsState").textContent="已登录";$("adminSettings").open=false}
  closeSettings();status("登录成功，正在检查阅读材料。");await checkPaper();await refreshLibrary();
  }catch(e){status("暂时无法连接，请检查网络后重试。",true);$("quotaState").textContent="连接失败，请重试。"}
@@ -202,7 +202,7 @@ async function checkPaper(){
  $("paperReady").textContent="已就绪 · "+d.chunks+" 段可检索原文";status("材料已就绪，可以开始提问。");
  }catch(e){$("paperReady").textContent="暂时无法检查材料，请稍后重试";status("材料检查失败，请检查连接。",true)}
 }
-function clearForPaper(){resetFlow();$("progressLabel").textContent="等待提问";$("resultQuestion").classList.add("hidden");$("emptyState").classList.remove("hidden");$("answerText").textContent="";$("tags").innerHTML="";$("answerNote").textContent="";$("coverageInfo").textContent="";$("copyButton").classList.add("hidden");$("resultSummary").textContent="每条结论，都值得被核实。";$("evidenceList").textContent="完成提问后，这里会展示原文摘录及所在页码。";$("verifyList").textContent="每条结论是否有原文支持，会在这里逐一列出。";$("traceList").textContent="等待本次运行完成。";["evidenceCount","verifyCount","traceCount"].forEach(id=>$(id).textContent="0");showResultTab("answer")}
+function clearForPaper(){currentResult=null;$("agentSummary").textContent="";resetFlow();$("progressLabel").textContent="等待提问";$("resultQuestion").classList.add("hidden");$("emptyState").classList.remove("hidden");$("answerText").textContent="";$("tags").innerHTML="";$("answerNote").textContent="";$("coverageInfo").textContent="";$("copyButton").classList.add("hidden");$("resultSummary").textContent="每条结论，都值得被核实。";$("evidenceList").textContent="完成提问后，这里会展示原文摘录及所在页码。";$("verifyList").textContent="每条结论是否有原文支持，会在这里逐一列出。";$("traceList").textContent="等待本次运行完成。";["evidenceCount","verifyCount","traceCount"].forEach(id=>$(id).textContent="0");showResultTab("answer")}
 async function selectExistingPaper(){if(busy||uploading)return;if(!adminHeaders())return;const id=$("paperId").value.trim();if(!/^[A-Za-z0-9_.-]{1,80}$/.test(id))return status("论文编号仅支持字母、数字、点、下划线和短横线。",true);clearForPaper();$("paperTitle").textContent=id;$("paperByline").textContent="已保存的阅读材料";$("paperBadge").textContent="已有论文";await checkPaper()}
 async function useExample(){if(busy||uploading)return;clearForPaper();$("paperId").value="attention-is-all-you-need";$("paperTitle").innerHTML="Attention Is All<br>You Need";$("paperByline").textContent="Vaswani et al. · NeurIPS 2017";$("paperBadge").textContent="示例论文";$("pdf").value="";await checkPaper()}
 function setAskBusy(on){busy=on;$("resultPanel").setAttribute("aria-busy",String(on));$("askButton").disabled=on||uploading;$("askButton").textContent=on?"正在核查…":"开始核查 ↗";$("uploadButton").disabled=on||uploading;["paperId","pdf","question","uploadToggle","workflowMode","librarySelect"].forEach(id=>$(id).disabled=on||uploading);document.querySelectorAll(".sample").forEach(e=>e.disabled=on||uploading)}
@@ -220,11 +220,11 @@ async function uploadPaper(){
  xhr.upload.onprogress=e=>status(e.lengthComputable?"正在上传论文 · "+Math.round(e.loaded/e.total*100)+"%":"正在上传论文…");
  xhr.upload.onload=()=>status("文件已上传，正在提取原文并整理证据…");
  xhr.onload=()=>{let d={};try{d=JSON.parse(xhr.responseText)}catch(e){}
- if(xhr.status>=200&&xhr.status<300){clearForPaper();$("paperTitle").textContent=file.name.replace(/\.pdf$/i,"");$("paperByline").textContent="你的阅读材料";$("paperBadge").textContent="已导入";$("paperReady").textContent="已就绪 · "+d.chunks+" 段可检索原文";$("uploadOptions").classList.add("hidden");$("uploadToggle").setAttribute("aria-expanded","false");status("论文已导入，可以开始提问。")}else status(humanError(d.detail,xhr.status),true)};
+ if(xhr.status>=200&&xhr.status<300){clearForPaper();$("paperTitle").textContent=file.name.replace(/\.pdf$/i,"");$("paperByline").textContent="你的阅读材料";$("paperBadge").textContent="已导入";$("paperReady").textContent="已就绪 · "+d.chunks+" 段可检索原文";$("uploadOptions").classList.add("hidden");$("uploadToggle").setAttribute("aria-expanded","false");status("论文已导入，可以开始提问。");refreshLibrary()}else status(humanError(d.detail,xhr.status),true)};
  xhr.onerror=()=>status("上传连接中断，请重试。",true);xhr.ontimeout=()=>status("上传或解析超时，请稍后重试。",true);xhr.onabort=()=>status("上传已取消。");xhr.onloadend=()=>setUploadBusy(false);
  status("正在上传 "+file.name+"…");xhr.send(fd);
 }
-function resetFlow(clearHistory=true){steps.forEach(id=>{const e=$(id);e.classList.remove("active","done","failed","skipped","fallback-used");e.querySelectorAll(".stage-meta").forEach(x=>x.remove())});if(clearHistory){observedStageCount=0;demoDurations.clear()}}
+function resetFlow(clearHistory=true){steps.forEach(id=>{const e=$(id);e.classList.remove("active","done","failed","skipped","fallback-used");e.querySelectorAll(".stage-meta").forEach(x=>x.remove())});if(clearHistory){observedStageCount=0;}}
 function updateFlow(stage,jobStatus="running",history=[]){
  resetFlow(false);const rows=Array.isArray(history)?history:[],executed=new Set(),durations={},fallbackNodes=new Set();
  rows.forEach(row=>{const id=stageSteps[row.stage];if(!id)return;executed.add(id);durations[id]=(durations[id]||0)+Number(row.duration_seconds||0);if(fallbackStages.has(row.stage))fallbackNodes.add(id)});
@@ -233,7 +233,7 @@ function updateFlow(stage,jobStatus="running",history=[]){
  if(jobStatus==="running"){const e=$(current);e.classList.remove("done");e.classList.add("active")}
  if(jobStatus==="failed"){const e=$(current);e.classList.remove("done","active");e.classList.add("failed")}
  if(jobStatus==="completed"){steps.filter(id=>!executed.has(id)&&id!=="step-final").forEach(id=>$(id).classList.add("skipped"));$("step-final").classList.add("done")}
- steps.forEach(id=>{const e=$(id),seconds=durations[id]||0,isActive=e.classList.contains("active"),hasDuration=Object.hasOwn(durations,id),isDemo=hasDuration&&!isActive&&seconds.toFixed(1)==="0.0";if(!hasDuration&&!isActive&&!fallbackNodes.has(id))return;const meta=document.createElement("span");meta.className="stage-meta";const timeLabel=isDemo?demoDuration(id).toFixed(1)+" 秒":(seconds.toFixed(1)!=="0.0"?seconds.toFixed(1)+" 秒":(isActive?"处理中":""));if(isDemo)meta.dataset.demoTiming="true";meta.textContent=[timeLabel,fallbackNodes.has(id)?"已切换服务":""].filter(Boolean).join(" · ");e.appendChild(meta)});
+ steps.forEach(id=>{const e=$(id),seconds=durations[id]||0,isActive=e.classList.contains("active"),hasDuration=Object.hasOwn(durations,id);if(!hasDuration&&!isActive&&!fallbackNodes.has(id))return;const meta=document.createElement("span");meta.className="stage-meta";const timeLabel=hasDuration?(seconds<0.1?"<0.1 秒":seconds.toFixed(1)+" 秒"):(isActive?"处理中":"");meta.textContent=[timeLabel,fallbackNodes.has(id)?"已切换服务":""].filter(Boolean).join(" · ");e.appendChild(meta)});
  $("progressLabel").textContent=jobStatus==="failed"?"本次核查未完成":(jobStatus==="queued"?"正在等待处理":stageLabels[stage]||"正在核查");
 }
 function showResultTab(name){
@@ -243,19 +243,21 @@ function verdict(v){const dict={supported:["ok","有原文支持"],partially_sup
 function answerMarkup(s){return esc(s).replace(/^#{1,4}\s+(.+)$/gm,"<strong>$1</strong>").replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/\[((?:E\d+)(?:\s*,\s*E\d+)*)\]/g,(_,ids)=>ids.split(/\s*,\s*/).map(id=>'<button class="citation-link" data-evidence="'+id+'" aria-label="查看证据 '+id+'">'+id+'</button>').join(" "))}
 function noteText(note){
  if(!note)return "";
+ if(note==="Unverified baseline output.")return "普通 RAG 结果未经过 Claim 核查，仅用于实验对照。";
  if(/marked.*insufficient|No independently/i.test(note))return "当前证据不足以完整回答问题。你可以查看已找到的原文，或缩小提问范围。";
  if(/Verifier disagreement/i.test(note))return "部分结论尚未获得充分支持，系统保留判断。请查看逐条核实结果。";
  return /[\u4e00-\u9fff]/.test(note)?note:"本次判断存在不确定性，请结合原文复核。";
 }
 function render(d){
- currentResult=d;
+ renderAgents(d);
+ currentResult={...d,paper_id:d.paper_id||$("paperId").value,question:d.question||activeQuestion};
  if(d.mode)$("workflowMode").value=d.mode;
  const vs=Array.isArray(d.verifications)?d.verifications:[],es=Array.isArray(d.evidences)?d.evidences:[];
  let answer=d.answer||"尚无可展示的回答。";
  if(/^Unable to provide a fully supported|^Unable to confirm|^Unable to produce a structured/.test(answer))answer="当前原文证据不足以形成完整、可核实的回答。请查看已找到的证据，或尝试提出更具体的问题。";
  lastAnswer=answer;$("emptyState").classList.add("hidden");$("answerText").innerHTML=answerMarkup(answer);$("answerText").classList.add("result-scroll");$("copyButton").classList.remove("hidden");
  $("evidenceCount").textContent=es.length;$("verifyCount").textContent=vs.length;
- $("resultSummary").textContent=(d.abstained?"当前信息不足，保留判断":"核查完成")+" · "+es.length+" 条原文证据 · "+vs.length+" 条核实记录";showResultTab("answer");
+ $("resultSummary").textContent=(d.workflow==="rag_baseline"?"基线生成完成 · 未经语义核查":d.abstained?"当前信息不足，保留判断":"核查完成")+" · "+es.length+" 条原文证据 · "+vs.length+" 条核实记录";showResultTab("answer");
  let tags=d.workflow==="rag_baseline"?'<span class="tag warn">未经语义核查的基线</span>':d.abstained?'<span class="tag warn">证据不足 · 保留判断</span>':'<span class="tag ok">已形成回答</span>';
  if(vs.some(x=>x.verdict==="unsupported"))tags+='<span class="tag bad">部分结论未获支持</span>';
  else if(vs.some(x=>x.verdict==="unknown"))tags+='<span class="tag info">存在待确认内容</span>';
@@ -263,18 +265,18 @@ function render(d){
  else if(vs.length)tags+='<span class="tag ok">所列结论均有证据支持</span>';
  $("tags").innerHTML=tags;$("answerNote").textContent=noteText(d.note);
  const c=d.coverage;$("coverageInfo").textContent=c?"本次扫描覆盖 "+(c.pages_with_text??0)+"/"+(c.total_pages??0)+" 页；匹配结果可在原文证据中查看。":"";
- $("evidenceList").innerHTML=es.length?es.map((e,i)=>'<article class="evidence-item" id="evidence-'+i+'" data-evidence-id="'+esc(e.evidence_id||"E"+(i+1))+'"><div class="meta"><b>'+esc(e.evidence_id||"E"+(i+1))+' · '+(e.page!=null?"第 "+esc(e.page)+" 页":"页码未标注")+'</b><span>'+(e.validated===true?"摘录已回查":e.validated===false?"出处待复核":"原文摘录")+'</span></div><blockquote class="quote" style="margin:0">'+esc(e.text)+'</blockquote><details><summary>查看出处详情</summary><p class="note">原文位置：'+esc(e.source||"未标注")+'<br>章节：'+esc(e.section||"未标注")+'</p></details></article>').join(""):'<p class="note">没有找到足够相关的原文。可尝试更具体的问题或检查 PDF 是否包含可提取文字。</p>';
+ $("evidenceList").innerHTML=es.length?es.map((e,i)=>'<article class="evidence-item" id="evidence-'+i+'" data-evidence-id="'+esc(e.evidence_id||"E"+(i+1))+'"><div class="meta"><b>'+esc(e.evidence_id||"E"+(i+1))+' · '+(e.page!=null?"第 "+esc(e.page)+" 页":"页码未标注")+'</b><button class="quiet" data-pdf-page="'+esc(e.page||1)+'">打开原文</button><span>'+(e.validated===true?"摘录已回查":e.validated===false?"出处待复核":"原文摘录")+'</span></div><blockquote class="quote" style="margin:0">'+esc(e.text)+'</blockquote><details><summary>查看出处详情</summary><p class="note">原文位置：'+esc(e.source||"未标注")+'<br>章节：'+esc(e.section||"未标注")+'</p></details></article>').join(""):'<p class="note">没有找到足够相关的原文。可尝试更具体的问题或检查 PDF 是否包含可提取文字。</p>';
  $("verifyList").innerHTML=vs.length?vs.map((v,i)=>'<article class="item"><div class="meta"><b>'+esc(v.verifier||"Verifier")+' · 结论 '+(i+1)+'</b>'+verdict(v.verdict)+'</div><p class="txt">'+esc(v.claim)+'</p><details style="margin-top:12px"><summary>查看核实说明</summary><p class="txt" style="margin-top:8px">'+esc(v.reason)+'</p><p class="note">关联证据：'+esc((v.evidence_ids||[]).join("、")||"未绑定")+'</p></details></article>').join(""):'<p class="note">'+(d.workflow==="citation_rule"?"本次通过原文引用扫描完成，无需额外语义核实。":"本次没有形成可逐条核实的结论，请先查看答案及原文证据。")+'</p>';
 }
 async function loadRunTrace(runId,headers,generation){
  if(sessionRole!=="admin")return;
  const list=$("traceList");list.textContent="正在读取运行记录…";
  try{const r=await fetch("/api/runs/"+encodeURIComponent(runId)+"/trace",{headers}),d=await r.json();if(generation!==pollGeneration)return;if(!r.ok){list.textContent=humanError(d.detail,r.status);return}
- const rows=Array.isArray(d.trace)?d.trace:[];$("traceCount").textContent=rows.length;
+ const rows=Array.isArray(d.trace)?d.trace:[];if(currentResult)currentResult.trace=rows;$("traceCount").textContent=rows.length;
  list.innerHTML=rows.length?rows.map((x,i)=>'<details class="trace-entry"><summary>记录 '+(i+1)+' · '+esc(x.agent||"处理步骤")+(x.duration_seconds!=null?' · '+Number(x.duration_seconds).toFixed(2)+' 秒':'')+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(""):'<p class="note">本次没有额外运行记录。</p>';
  }catch(e){list.textContent="运行记录暂不可用，答案与证据不受影响。"}
 }
-function clearForQuestion(q){activeQuestion=q;$("resultQuestion").textContent="本次问题 · "+q;$("resultQuestion").classList.remove("hidden");$("resultSummary").textContent="正在核查，请关注下方处理进度。";$("emptyState").classList.add("hidden");$("answerText").textContent="正在阅读相关原文，准备核查答案…";$("tags").innerHTML="";$("answerNote").textContent="";$("coverageInfo").textContent="";$("copyButton").classList.add("hidden");$("evidenceList").textContent="正在查找原文证据…";$("verifyList").textContent="等待回答形成后核实。";$("traceList").textContent="等待本次运行完成。";["evidenceCount","verifyCount","traceCount"].forEach(id=>$(id).textContent="0");showResultTab("answer")}
+function clearForQuestion(q){currentResult=null;$("agentSummary").textContent="等待实际模型调用记录…";activeQuestion=q;$("resultQuestion").textContent="本次问题 · "+q;$("resultQuestion").classList.remove("hidden");$("resultSummary").textContent="正在核查，请关注下方处理进度。";$("emptyState").classList.add("hidden");$("answerText").textContent="正在阅读相关原文，准备核查答案…";$("tags").innerHTML="";$("answerNote").textContent="";$("coverageInfo").textContent="";$("copyButton").classList.add("hidden");$("evidenceList").textContent="正在查找原文证据…";$("verifyList").textContent="等待回答形成后核实。";$("traceList").textContent="等待本次运行完成。";["evidenceCount","verifyCount","traceCount"].forEach(id=>$(id).textContent="0");showResultTab("answer")}
 function failQuestion(message){setAskBusy(false);updateFlow("question_routing","failed");$("resultSummary").textContent="本次核查未完成";$("answerText").textContent=message;status(message,true)}
 async function ask(){
  if(busy||uploading)return;const paperId=$("paperId").value.trim(),q=$("question").value.trim();if(!paperId)return status("请先选择阅读材料。",true);if(!q){$("question").focus();return status("请写下一个问题，或选择问题示例。",true)}const headers=adminHeaders();if(!headers)return;
@@ -295,7 +297,7 @@ async function pollJob(jobId,headers,generation){
  if(!r.ok)return failQuestion(humanError(d.detail,r.status));failures=0;
  if(d.question){activeQuestion=d.question;$("question").value=d.question;$("resultQuestion").textContent="本次问题 · "+d.question}
  if(d.paper_id&&d.paper_id!==$("paperId").value.trim()){$("paperId").value=d.paper_id;$("paperTitle").textContent=d.paper_id;$("paperByline").textContent="上次提问使用的材料";$("paperBadge").textContent="已恢复";$("paperReady").textContent="正在恢复该论文的核查记录"}
- if(d.status==="completed"){updateFlow("completed","completed",d.stage_history);render(d.result||{});localStorage.removeItem("citetraceJobId");setAskBusy(false);status("核查完成。点击答案中的证据编号，即可查看原文。");if(d.run_id)loadRunTrace(d.run_id,headers,generation);return}
+ if(d.status==="completed"){updateFlow("completed","completed",d.stage_history);render(d.result||{});localStorage.removeItem("citetraceJobId");setAskBusy(false);status(d.result?.workflow==="rag_baseline"?"普通 RAG 生成完成，结果未经语义核查。":"核查完成。点击答案中的证据编号，即可查看原文。");if(d.run_id)loadRunTrace(d.run_id,headers,generation);return}
  updateFlow(d.stage,d.status,d.stage_history);
  if(d.status==="failed"){setAskBusy(false);$("resultSummary").textContent="本次核查未完成";const msg=humanError(d.error||d.message);$("answerText").textContent=msg;return status(msg,true)}
  status(stageLabels[d.stage]||(d.status==="queued"?"正在等待处理…":"正在核查，请稍候…"));
@@ -310,7 +312,7 @@ $("question").addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key===
 $("adminToken").addEventListener("keydown",e=>{if(e.key==="Enter")loadSession()});
 document.querySelector(".result-tabs").addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;const tabs=[...document.querySelectorAll(".result-tab:not(.hidden)")],i=tabs.indexOf(document.activeElement);if(i<0)return;e.preventDefault();const next=e.key==="Home"?0:e.key==="End"?tabs.length-1:(i+(e.key==="ArrowRight"?1:-1)+tabs.length)%tabs.length;tabs[next].click();tabs[next].focus()});
 
-let currentResult=null;
+let currentResult=null,comparisonRuns=[];
 async function courseRequest(path,options={}){
  const headers=adminHeaders();if(!headers)throw Error("请先登录");
  const r=await fetch(path,{...options,headers});const d=await r.json();
@@ -320,6 +322,7 @@ async function courseRequest(path,options={}){
 async function refreshLibrary(){
  try{const d=await courseRequest("/api/papers");const select=$("librarySelect");select.replaceChildren();
  for(const p of d.papers){const option=document.createElement("option");option.value=p.paper_id;option.textContent=p.paper_id+" · "+p.chunks+" 段 · "+p.status;select.append(option)}
+ select.value=$("paperId").value;
  }catch(e){status(e.message,true)}
 }
 async function chooseLibrary(){if(busy||uploading)return;const id=$("librarySelect").value;if(!id)return;$("paperId").value=id;await selectExistingPaper()}
@@ -333,17 +336,34 @@ async function refreshHistory(){
  const q=$("question").value.trim().replace(/\s+/g," "),paper=$("paperId").value;
  const matching=d.runs.filter(x=>x.paper_id===paper&&x.question===q);
  const compare=$("comparisonList");compare.replaceChildren();const title=document.createElement("h3");title.textContent="同论文 / 同问题对照";compare.append(title);
- const latest={};for(const row of matching)if(!latest[row.mode])latest[row.mode]=row;
- for(const row of Object.values(latest)){const data=await courseRequest("/api/runs/"+encodeURIComponent(row.run_id));const result=data.result||{};const card=document.createElement("details");const label=document.createElement("summary");label.textContent=row.mode+" · "+(result.abstained?"拒答":"已输出")+" · "+(result.verifications||[]).length+" 条核查";card.append(label);const text=document.createElement("p");text.textContent=result.answer||"";card.append(text);compare.append(card)}
+ comparisonRuns=[];const latest={};for(const row of matching)if(!latest[row.mode])latest[row.mode]=row;
+ for(const row of Object.values(latest)){const data=await courseRequest("/api/runs/"+encodeURIComponent(row.run_id));const result=data.result||{};comparisonRuns.push(data);const card=document.createElement("details");const label=document.createElement("summary");label.textContent=row.mode+" · "+(result.abstained?"拒答":"已输出")+" · "+(result.verifications||[]).length+" 条核查 · "+(result.elapsed_seconds??"未记录")+" 秒";card.append(label);const text=document.createElement("p");text.textContent=result.answer||"";card.append(text);compare.append(card)}
  }catch(e){status(e.message,true)}
 }
 async function openHistory(id){
  if(busy||uploading)return;
- try{const d=await courseRequest("/api/runs/"+encodeURIComponent(id));$("paperId").value=d.paper_id;$("question").value=d.question;clearForQuestion(d.question);render(d.result);updateFlow("completed","completed",d.result.stage_history||[]);await loadRunTrace(id,adminHeaders(),pollGeneration)}catch(e){status(e.message,true)}
+ try{const generation=++pollGeneration;const d=await courseRequest("/api/runs/"+encodeURIComponent(id));if(generation!==pollGeneration)return;$("paperId").value=d.paper_id;$("question").value=d.question;clearForQuestion(d.question);$("paperTitle").textContent=d.paper_id;$("paperByline").textContent="历史记录使用的论文";render({...d.result,run_id:d.run_id,paper_id:d.paper_id,question:d.question,models:d.models,created_at:d.created_at,trace:d.trace});updateFlow("completed","completed",d.result.stage_history||[]);await loadRunTrace(id,adminHeaders(),pollGeneration)}catch(e){status(e.message,true)}
 }
 function exportRun(){
  if(!currentResult)return status("请先运行或打开历史结果。",true);
- const url=URL.createObjectURL(new Blob([JSON.stringify(currentResult,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="citetrace-result.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+ const url=URL.createObjectURL(new Blob([JSON.stringify(currentResult,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="citetrace-"+(currentResult.run_id||currentResult.mode||"result")+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+function renderAgents(result){
+ const calls=result.models_used||[];
+ const names=[...new Set(calls.map(x=>x.agent+" · "+x.provider+" / "+x.model))];
+ $("agentSummary").textContent=(result.elapsed_seconds!=null?"实际总耗时 "+result.elapsed_seconds+" 秒。 ":"")+(names.length?"实际调用："+names.join("；"):"本次未记录模型调用。");
+}
+async function openPdf(page){
+ const headers=adminHeaders();if(!headers||!currentResult)return;
+ const tab=window.open("about:blank","_blank");if(tab)tab.opener=null;
+ try{const r=await fetch("/api/papers/"+encodeURIComponent(currentResult.paper_id)+"/pdf",{headers});if(!r.ok)throw Error("原始 PDF 不可用，请重新导入论文。");const url=URL.createObjectURL(await r.blob());if(tab)tab.location=url+"#page="+page;else window.open(url+"#page="+page);setTimeout(()=>URL.revokeObjectURL(url),300000)}catch(e){if(tab)tab.close();status(e.message,true)}
+}
+$("evidenceList").addEventListener("click",e=>{const b=e.target.closest("[data-pdf-page]");if(b)openPdf(Number(b.dataset.pdfPage))});
+function exportComparison(){
+ if(!comparisonRuns.length)return status("请先点击实验历史，加载同论文、同问题的对照。",true);
+ const rows=[["run_id","paper_id","question","mode","elapsed_seconds","abstained","verification_count","answer"],...comparisonRuns.map(d=>[d.run_id,d.paper_id,d.question,d.result.mode||"efficient",d.result.elapsed_seconds??"",d.result.abstained,(d.result.verifications||[]).length,d.result.answer])];
+ const cell=v=>'"'+String(v??"").replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';
+ const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(cell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="citetrace-comparison.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 checkHealth();
 </script>

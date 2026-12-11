@@ -412,6 +412,7 @@ def list_runs(_: AuthContext = Depends(_require_admin)):
             result = data.get("result", {})
             rows.append({"run_id": data["run_id"], "paper_id": data["paper_id"],
                          "question": data["question"], "created_at": data.get("created_at"),
+                         "elapsed_seconds": result.get("elapsed_seconds"),
                          "mode": result.get("mode", "efficient"),
                          "abstained": result.get("abstained")})
         except (OSError, ValueError, KeyError, TypeError):
@@ -427,6 +428,28 @@ def saved_run(run_id: str, _: AuthContext = Depends(_require_admin)):
         return json.loads((RUNS_PATH / f"{run_id}.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Unknown run_id") from None
+    except (OSError, ValueError):
+        raise HTTPException(status_code=422, detail="历史记录无法读取") from None
+
+
+@app.get("/api/papers/{paper_id}/pdf")
+def paper_pdf(paper_id: str, _: AuthContext = Depends(_require_access)):
+    if not _SAFE_ID.fullmatch(paper_id):
+        raise HTTPException(status_code=400, detail="Invalid paper_id")
+    try:
+        index = json.loads((store.root / f"{paper_id}.json").read_text(encoding="utf-8"))
+        filename = index.get("pdf_filename") if isinstance(index, dict) else None
+        filename = filename or f"{paper_id}.pdf"
+        uploads = (PROJECT_ROOT / "data" / "uploads").resolve()
+        path = (uploads / filename).resolve()
+        if path.parent != uploads or not path.is_file():
+            raise HTTPException(status_code=404, detail="原始 PDF 不可用，请重新导入")
+        return FileResponse(path, media_type="application/pdf", filename=f"{paper_id}.pdf",
+                            content_disposition_type="inline")
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Unknown paper_id") from None
+    except (OSError, ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="论文索引无法读取") from None
 
 
 @app.get("/api/papers/{paper_id}")
@@ -647,6 +670,9 @@ def _execute_job(
         trace = trace_reader() if callable(trace_reader) else []
         final_stage_history = stage_snapshot(finalize=True)
         response["stage_history"] = final_stage_history
+        response["paper_id"] = paper_id
+        response["question"] = question
+        response["elapsed_seconds"] = round(time.monotonic() - started, 3)
         response["models_used"] = [
             {
                 "agent": entry.get("agent"),

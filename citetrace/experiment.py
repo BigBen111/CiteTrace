@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import asdict
-from typing import Sequence
-
 from citetrace.aggregation.conservative import ConservativeAggregator
 from citetrace.answer.agent import EvidenceAnswerAgent
 from citetrace.pipeline import CiteTracePipeline
@@ -68,6 +65,8 @@ def build_experimental_pipeline(store, config, mode, qwen, deepseek, glm, trace)
         "verifier_a": settings.get("CITETRACE_VERIFIER_A", "deepseek"),
         "verifier_b": settings.get("CITETRACE_VERIFIER_B", "glm"),
     }
+    if any(name not in providers for name in names.values()):
+        raise ValueError("Unknown agent provider")
     if mode == "homogeneous":
         names = dict.fromkeys(names, names["answerer"])
     if mode == "cross" and (names["retriever_a"] == names["retriever_b"]
