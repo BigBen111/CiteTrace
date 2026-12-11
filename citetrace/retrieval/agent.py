@@ -35,6 +35,7 @@ class LLMRetrievalAgent(BaseRetriever):
         max_results: int = 8,
         trace_collector: TraceCollector | None = None,
         min_direct_results: int = 4,
+        force_planner: bool = False,
     ) -> None:
         self.name = name
         self.llm = llm
@@ -43,6 +44,7 @@ class LLMRetrievalAgent(BaseRetriever):
         self.top_k_per_query = top_k_per_query
         self.max_results = max_results
         self.trace_collector = trace_collector
+        self.force_planner = force_planner
         self.min_direct_results = max(1, min_direct_results)
         self._progress: Callable[[str, str], None] | None = None
 
@@ -85,7 +87,7 @@ class LLMRetrievalAgent(BaseRetriever):
             search_query(query)
 
         planned: list[str] = []
-        planner_called = len(by_source) < self.min_direct_results
+        planner_called = self.force_planner or len(by_source) < self.min_direct_results
         if planner_called:
             if self._progress is not None:
                 self._progress(

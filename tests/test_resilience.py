@@ -120,31 +120,31 @@ def test_missing_config_also_fails_job(isolated):
 def test_duplicate_submission_reuses_job_without_charging_again(isolated):
     first_tasks, second_tasks = BackgroundTasks(), BackgroundTasks()
     auth = server.AuthContext("user")
-    first = server.ask(first_tasks, "paper", "same question", auth)
-    second = server.ask(second_tasks, "paper", "same  question", auth)
+    first = server.ask(first_tasks, "paper", "same question", mode="efficient", auth=auth)
+    second = server.ask(second_tasks, "paper", "same  question", mode="efficient", auth=auth)
     assert first["job_id"] == second["job_id"]
     assert server._read_usage()["jobs_used"] == 1
     assert len(first_tasks.tasks) == 1
     assert len(second_tasks.tasks) == 0
     with pytest.raises(HTTPException) as exc:
-        server.ask(BackgroundTasks(), "paper", "different question", server.AuthContext("admin"))
+        server.ask(BackgroundTasks(), "paper", "different question", mode="efficient", auth=server.AuthContext("admin"))
     assert exc.value.status_code == 409
 
 
 def test_import_lock_prevents_new_question(isolated):
     with server._SUBMISSION_LOCK:
         with pytest.raises(HTTPException) as exc:
-            server.ask(BackgroundTasks(), "paper", "question", server.AuthContext("admin"))
+            server.ask(BackgroundTasks(), "paper", "question", mode="efficient", auth=server.AuthContext("admin"))
     assert exc.value.status_code == 409
     assert server._active_jobs() == []
 
 
 def test_failed_job_creation_refunds_reservation(isolated, monkeypatch):
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise OSError("failed write")
     monkeypatch.setattr(server, "_create_job", fail)
     with pytest.raises(OSError):
-        server.ask(BackgroundTasks(), "paper", "question", server.AuthContext("user"))
+        server.ask(BackgroundTasks(), "paper", "question", mode="efficient", auth=server.AuthContext("user"))
     assert server._read_usage()["jobs_used"] == 0
 
 

@@ -12,3 +12,4 @@ course_deliverables/
 *.pem
 *.key
 node_modules/
+*.egg-info/
