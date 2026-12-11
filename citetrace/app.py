@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from dataclasses import asdict
 from pathlib import Path
 from collections.abc import Mapping
@@ -47,6 +48,13 @@ def build_pipeline(
         progress_stage="verification_fallback",
         validator=partial(validate_output, kind="verification"),
     )
+
+    mode = (config or os.environ).get("CITETRACE_MODE", "efficient")
+    if mode not in {"efficient", "cross", "homogeneous", "rag"}:
+        raise ValueError("Unknown CiteTrace mode")
+    if mode != "efficient":
+        from citetrace.experiment import build_experimental_pipeline
+        return build_experimental_pipeline(store, config, mode, qwen, deepseek, glm, trace)
 
     return CiteTracePipeline(
         retrievers=[
