@@ -24,6 +24,7 @@ from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
 from citetrace.app import build_pipeline
+from citetrace.experiment import MODES
 from citetrace.paper.parser import build_pdf_metadata, parse_pdf
 from citetrace.paper.store import JsonPaperStore
 from citetrace.llm.validation import InvalidModelOutput
@@ -368,6 +369,66 @@ async def upload_paper(
     return {"paper_id": paper_id, "chunks": len(chunks), "timings": timings}
 
 
+@app.get("/api/papers")
+def list_papers(_: AuthContext = Depends(_require_access)):
+    papers = []
+    for path in sorted(store.root.glob("*.json")):
+        if path.name.endswith(".meta.json") or not _SAFE_ID.fullmatch(path.stem):
+            continue
+        try:
+            chunks = store.load(path.stem)
+            papers.append({"paper_id": path.stem, "chunks": len(chunks), "status": "ready"})
+        except (OSError, ValueError, KeyError, TypeError):
+            papers.append({"paper_id": path.stem, "status": "invalid", "chunks": 0})
+    return {"papers": papers}
+
+
+@app.delete("/api/papers/{paper_id}")
+def remove_paper(paper_id: str, _: AuthContext = Depends(_require_admin)):
+    if not _SAFE_ID.fullmatch(paper_id):
+        raise HTTPException(status_code=400, detail="Invalid paper_id")
+    if not _SUBMISSION_LOCK.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="Another task is active")
+    try:
+        if _active_jobs():
+            raise HTTPException(status_code=409, detail="Another task is active")
+        path = store.root / f"{paper_id}.json"
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Unknown paper_id")
+        # Remove the searchable index only; immutable source PDFs and audit records remain.
+        path.unlink()
+        (store.root / f"{paper_id}.meta.json").unlink(missing_ok=True)
+        return {"status": "removed", "paper_id": paper_id}
+    finally:
+        _SUBMISSION_LOCK.release()
+
+
+@app.get("/api/runs")
+def list_runs(_: AuthContext = Depends(_require_admin)):
+    rows = []
+    for path in sorted(RUNS_PATH.glob("*.json"), reverse=True)[:100]:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            result = data.get("result", {})
+            rows.append({"run_id": data["run_id"], "paper_id": data["paper_id"],
+                         "question": data["question"], "created_at": data.get("created_at"),
+                         "mode": result.get("mode", "efficient"),
+                         "abstained": result.get("abstained")})
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return {"runs": rows}
+
+
+@app.get("/api/runs/{run_id}")
+def saved_run(run_id: str, _: AuthContext = Depends(_require_admin)):
+    if not _SAFE_ID.fullmatch(run_id):
+        raise HTTPException(status_code=400, detail="Invalid run_id")
+    try:
+        return json.loads((RUNS_PATH / f"{run_id}.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Unknown run_id") from None
+
+
 @app.get("/api/papers/{paper_id}")
 def paper_status(paper_id: str, _: AuthContext = Depends(_require_access)):
     if not _SAFE_ID.match(paper_id):
@@ -386,10 +447,13 @@ def ask(
     background_tasks: BackgroundTasks,
     paper_id: str = Form(...),
     question: str = Form(...),
+    mode: str = Form("efficient"),
     auth: AuthContext = Depends(_require_access),
 ):
     if not _SAFE_ID.match(paper_id):
         raise HTTPException(status_code=400, detail="Invalid paper_id")
+    if mode not in MODES:
+        raise HTTPException(status_code=400, detail="Invalid workflow mode")
     normalized_question = " ".join(question.split()).strip()
     if not normalized_question:
         raise HTTPException(status_code=400, detail="Question is required")
@@ -399,7 +463,8 @@ def ask(
         active = _active_jobs()
         duplicate = next((j for j in active if j.get("paper_id") == paper_id
                           and j.get("question") == normalized_question
-                          and j.get("owner_role") == auth.role), None)
+                          and j.get("owner_role") == auth.role
+                          and j.get("mode", "efficient") == mode), None)
         if duplicate is not None:
             job = duplicate
         else:
@@ -412,18 +477,19 @@ def ask(
             except (OSError, ValueError, KeyError, TypeError):
                 raise HTTPException(status_code=422, detail="论文索引无法读取，请重新导入 PDF") from None
             config = _pipeline_config()
+            config["CITETRACE_MODE"] = mode
             _job_timeout(config)
             if auth.role == "user":
                 with _USAGE_LOCK:
                     previous_usage = _read_usage()
                     _reserve_user_job()
                     try:
-                        job = _create_job(paper_id, normalized_question, auth.role)
+                        job = _create_job(paper_id, normalized_question, auth.role, mode=mode)
                     except Exception:
                         _write_usage(previous_usage)
                         raise
             else:
-                job = _create_job(paper_id, normalized_question, auth.role)
+                job = _create_job(paper_id, normalized_question, auth.role, mode=mode)
             background_tasks.add_task(_run_job, job["job_id"], paper_id, normalized_question, config)
     finally:
         _SUBMISSION_LOCK.release()
@@ -576,6 +642,7 @@ def _execute_job(
         pipeline = build_pipeline(store, config)
         result = pipeline.run(question, paper_id, progress=progress)
         response = asdict(result)
+        response["mode"] = config.get("CITETRACE_MODE", "efficient")
         trace_reader = getattr(pipeline, "trace_snapshot", None)
         trace = trace_reader() if callable(trace_reader) else []
         final_stage_history = stage_snapshot(finalize=True)
@@ -724,7 +791,7 @@ def _quota_reset_at() -> str:
     return (now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)).isoformat()
 
 
-def _create_job(paper_id: str, question: str, owner_role: str = "admin") -> dict:
+def _create_job(paper_id: str, question: str, owner_role: str = "admin", mode: str = "efficient") -> dict:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     job_id = f"{stamp}-{secrets.token_hex(4)}"
     now = datetime.now(timezone.utc).isoformat()
@@ -739,6 +806,7 @@ def _create_job(paper_id: str, question: str, owner_role: str = "admin") -> dict
         "paper_id": paper_id,
         "question": question,
         "owner_role": owner_role,
+        "mode": mode,
     }
     with _JOB_LOCK:
         _write_job(payload)
